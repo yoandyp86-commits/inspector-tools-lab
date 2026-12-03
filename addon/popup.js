@@ -1386,6 +1386,12 @@ class AllDataBoxTools extends React.PureComponent {
         title: "See which profiles, permission sets, groups and users have a custom permission, and where it is used",
       },
       {
+        ref: "whereIsProfileBtn",
+        href: "where-is-profile.html?" + hostArg,
+        label: "Where is Profile",
+        title: "Find validation rules, code, flows, workflow, custom settings, custom metadata and labels that reference a profile by name or Id",
+      },
+      {
         ref: "userAccessCompareBtn",
         href: "user-access-compare.html?" + hostArg,
         label: "User Access Compare",

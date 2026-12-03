@@ -1,7 +1,7 @@
 {
   "name": "Inspector Tools Lab",
   "description": "Inspecciona datos y metadatos de Salesforce: permission sets y permisos de campo. Basado en Salesforce Inspector Reloaded (MIT).",
-  "version": "2.13",
+  "version": "2.14",
 "version_name": "2.13",
   "icons": {
     "128": "icon128.png"
@@ -91,6 +91,7 @@
     "field-permissions.html",
     "field-access-by-field.html",
     "where-is-cp.html",
+    "where-is-profile.html",
     "apex-viewer.html",
     "user-access-compare.html",
     "error-tracker.html",

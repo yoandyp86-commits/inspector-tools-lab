@@ -2,14 +2,13 @@
 import {sfConn, apiVersion} from "./inspector.js";
 import {PageHeader} from "./components/PageHeader.js";
 import {UserInfoModel, copyToClipboard} from "./utils.js";
+import {chunk, csvCell, escapeRegex, matchLines, MarkAll, scanValidationRules, scanCode} from "./where-is-scan.js";
 /* global initButton */
 
 let h = React.createElement;
 const SEARCH_LIMIT = 50;
 const ID_CHUNK = 150;
 const USAGE_LIMIT = 2000;
-const COMPOSITE_SIZE = 25;
-const MATCH_MAX = 200;
 
 const TABS = [
   {id: "profiles", label: "Profiles"},
@@ -21,17 +20,6 @@ const TABS = [
   {id: "usage", label: "Usage"},
 ];
 const SECTION_IDS = TABS.map(t => t.id);
-
-function chunk(list, size) {
-  const out = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-  return out;
-}
-
-function csvCell(v) {
-  const s = v == null ? "" : String(v);
-  return /[",\n\r]/.test(s) ? "\"" + s.replace(/"/g, "\"\"") + "\"" : s;
-}
 
 function escapeLike(text) {
   return text.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/%/g, "\\%").replace(/_/g, "\\_");
@@ -47,29 +35,12 @@ function apiNameOf(ns, name) {
   return ns ? ns + "__" + name : name;
 }
 
-function escapeRegex(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 /** Regex for "<prefix><CP API name>" not followed by another identifier character. */
 function cpRegex(prefixPattern, apiName, global) {
   return new RegExp(prefixPattern + escapeRegex(apiName) + "(?![A-Za-z0-9_])", global ? "gi" : "i");
 }
 const PERMISSION_PREFIX = "\\$Permission\\.";
 const LWC_PREFIX = "@salesforce/customPermission/";
-
-/** Lines of a source that match the regex: [{line, text}]. */
-function matchLines(source, regex) {
-  const out = [];
-  if (!source || !regex.test(source)) return out;
-  source.split(/\r?\n/).forEach((text, i) => {
-    if (regex.test(text)) {
-      const t = text.trim();
-      out.push({line: i + 1, text: t.length > MATCH_MAX ? t.slice(0, MATCH_MAX) + "\u2026" : t});
-    }
-  });
-  return out;
-}
 
 function statusBadgeClass(status) {
   if (status === "Updated") return "wc-badge-on";
@@ -436,50 +407,15 @@ class Model {
 
   // ----- Validation rules -----
 
-  /** All validation rules with their formula. Loaded once per session (5 composite calls per 115 rules). */
+  /** Context for the shared scan engine (where-is-scan.js). */
+  scanCtx() {
+    return {sfLink: this.sfLink, queryAll: (soql, tooling) => this.queryAll(soql, tooling), logSoql: (t, tooling) => this.logSoql(t, tooling)};
+  }
+
+  /** All validation rules with their formula. Loaded once per session. */
   scanValidationRules() {
     if (!this.vrCache) {
-      this.vrCache = (async () => {
-        const list = await this.queryAll("SELECT Id, ValidationName, Active, ErrorMessage, NamespacePrefix,"
-          + " EntityDefinition.QualifiedApiName FROM ValidationRule", true);
-        const formulas = {};
-        let failed = 0;
-        const base = "/services/data/v" + apiVersion + "/tooling";
-        // Composite allows 25 subrequests but only 5 queries: retrieve each rule as a record instead
-        this.logSoql("GET /tooling/sobjects/ValidationRule/<each rule> (Metadata.errorConditionFormula)", true);
-        for (const part of chunk(list, COMPOSITE_SIZE)) {
-          const res = await sfConn.rest(base + "/composite", {method: "POST", body: {
-            allOrNone: false,
-            compositeRequest: part.map((r, i) => ({
-              method: "GET",
-              referenceId: "vr" + i,
-              url: base + "/sobjects/ValidationRule/" + r.Id,
-            })),
-          }});
-          const subs = (res && res.compositeResponse) || [];
-          part.forEach((r, i) => {
-            const sub = subs.find(x => x.referenceId === "vr" + i);
-            const rec = sub && sub.httpStatusCode === 200 && sub.body;
-            if (rec && rec.Metadata) formulas[r.Id] = rec.Metadata.errorConditionFormula || "";
-            else failed++;
-          });
-        }
-        const rules = list.map(r => {
-          const object = (r.EntityDefinition && r.EntityDefinition.QualifiedApiName) || "";
-          return {
-            id: r.Id,
-            name: r.ValidationName,
-            namespace: r.NamespacePrefix || "",
-            object,
-            active: !!r.Active,
-            errorMessage: r.ErrorMessage || "",
-            formula: formulas[r.Id],
-            link: this.sfLink + "/lightning/setup/ObjectManager/" + encodeURIComponent(object)
-              + "/ValidationRules/" + r.Id + "/view",
-          };
-        });
-        return {rules, failed};
-      })();
+      this.vrCache = scanValidationRules(this.scanCtx());
       this.vrCache.catch(() => { this.vrCache = null; }); // allow a retry on the next selection
     }
     return this.vrCache;
@@ -509,36 +445,7 @@ class Model {
   /** Own source files of LWC, Aura and Visualforce. Loaded once per session. */
   scanCode() {
     if (!this.codeCache) {
-      this.codeCache = (async () => {
-        const setup = this.sfLink + "/lightning/setup/";
-        const sources = [
-          {type: "LWC", tooling: true,
-            soql: "SELECT Id, FilePath, Source, LightningComponentBundleId, LightningComponentBundle.NamespacePrefix"
-              + " FROM LightningComponentResource WHERE FilePath LIKE 'lwc/%.js'",
-            map: r => ({ns: r.LightningComponentBundle && r.LightningComponentBundle.NamespacePrefix,
-              name: (r.FilePath || "").replace(/^lwc\//, ""), source: r.Source,
-              link: setup + "LightningComponentBundles/page?address=%2F" + r.LightningComponentBundleId})},
-          {type: "Aura", tooling: true,
-            soql: "SELECT Id, DefType, Source, AuraDefinitionBundleId, AuraDefinitionBundle.DeveloperName,"
-              + " AuraDefinitionBundle.NamespacePrefix FROM AuraDefinition WHERE DefType IN ('COMPONENT', 'APPLICATION')",
-            map: r => ({ns: r.AuraDefinitionBundle && r.AuraDefinitionBundle.NamespacePrefix,
-              name: ((r.AuraDefinitionBundle && r.AuraDefinitionBundle.DeveloperName) || r.AuraDefinitionBundleId)
-                + (r.DefType === "APPLICATION" ? ".app" : ".cmp"), source: r.Source,
-              link: setup + "LightningComponentBundles/page?address=%2F" + r.AuraDefinitionBundleId})},
-          {type: "VF Page", tooling: false,
-            soql: "SELECT Id, Name, Markup FROM ApexPage WHERE NamespacePrefix = null",
-            map: r => ({name: r.Name, source: r.Markup, link: setup + "ApexPages/page?address=%2F" + r.Id})},
-          {type: "VF Component", tooling: false,
-            soql: "SELECT Id, Name, Markup FROM ApexComponent WHERE NamespacePrefix = null",
-            map: r => ({name: r.Name, source: r.Markup, link: setup + "ApexComponents/page?address=%2F" + r.Id})},
-        ];
-        const failedTypes = [];
-        const results = await Promise.all(sources.map(src => this.queryAll(src.soql, src.tooling)
-          .then(recs => recs.map(src.map).filter(f => !f.ns).map(f => Object.assign(f, {type: src.type})))
-          .catch(err => { console.warn(src.type + " scan failed", err); failedTypes.push(src.type + " (" + err.message + ")"); return []; })));
-        if (failedTypes.length === sources.length) throw new Error(failedTypes.join("; "));
-        return {files: [].concat(...results), failedTypes};
-      })();
+      this.codeCache = scanCode(this.scanCtx());
       this.codeCache.catch(() => { this.codeCache = null; });
     }
     return this.codeCache;
@@ -678,23 +585,6 @@ function Mark({text, query}) {
     text.slice(0, i),
     h("mark", {}, text.slice(i, i + query.length)),
     text.slice(i + query.length));
-}
-
-/** Highlights every match of the regex (global) in the text. */
-function MarkAll({text, regex}) {
-  text = text || "";
-  const parts = [];
-  let last = 0;
-  let m;
-  regex.lastIndex = 0;
-  while ((m = regex.exec(text)) !== null) {
-    if (m.index > last) parts.push(text.slice(last, m.index));
-    parts.push(h("mark", {key: "m" + m.index}, m[0]));
-    last = m.index + m[0].length;
-    if (m[0].length === 0) regex.lastIndex++;
-  }
-  if (last < text.length) parts.push(text.slice(last));
-  return h("span", {}, ...parts);
 }
 
 class CPSearch extends React.Component {
