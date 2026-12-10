@@ -1,5 +1,5 @@
 /* global React */
-// Shared scan engine for the "Where is" tools (Where is CP, Where is Profile).
+// Shared scan engine and UI helpers for the "Where is" tool (where-is.js and its where-is-type-*.js types).
 // The scans are independent of what is searched: callers cache the returned promises per session.
 import {sfConn, apiVersion} from "./inspector.js";
 
@@ -177,4 +177,72 @@ export function copyTable(header, rows, title) {
   } finally {
     document.body.removeChild(temp);
   }
+}
+
+// ----- Shared helpers for the "Where is" types -----
+
+export function escapeLike(text) {
+  return text.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/%/g, "\\%").replace(/_/g, "\\_");
+}
+
+export function apiNameOf(ns, name) {
+  return ns ? ns + "__" + name : name;
+}
+
+export function formatDate(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  return isNaN(d.getTime()) ? value : d.toLocaleDateString();
+}
+
+export function emptySection() {
+  return {status: "idle", rows: [], error: "", note: "", progress: null};
+}
+
+/** Highlights the first occurrence of query in text. React 15: always returns an element. */
+export function Mark({text, query}) {
+  const h = React.createElement;
+  text = text || "";
+  const i = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1;
+  if (i < 0) return h("span", {}, text);
+  return h("span", {},
+    text.slice(0, i),
+    h("mark", {}, text.slice(i, i + query.length)),
+    text.slice(i + query.length));
+}
+
+export function Badge({className, text}) {
+  return React.createElement("span", {className: "slds-badge " + className}, text);
+}
+
+/** Link to row.link, plain text when there is none. */
+export function LinkCell({row, text}) {
+  const h = React.createElement;
+  return row.link
+    ? h("a", {href: row.link, target: "_blank", rel: "noopener noreferrer"}, text)
+    : h("span", {}, text);
+}
+
+/** Link to href, a dash when there is none. */
+export function ExtLink({href, text}) {
+  const h = React.createElement;
+  return href
+    ? h("a", {href, target: "_blank", rel: "noopener noreferrer"}, text)
+    : h("span", {className: "wc-sub"}, "\u2014");
+}
+
+export function Table({headers, children}) {
+  const h = React.createElement;
+  return h("table", {className: "slds-table slds-table_cell-buffer slds-table_bordered slds-table_striped wc-table"},
+    h("thead", {}, h("tr", {className: "slds-line-height_reset"}, headers.map((t, i) => h("th", {key: i}, t)))),
+    h("tbody", {}, children));
+}
+
+export function Checkbox({id, checked, onChange, label, title}) {
+  const h = React.createElement;
+  return h("div", {className: "slds-checkbox"},
+    h("input", {type: "checkbox", id, checked, onChange}),
+    h("label", {className: "slds-checkbox__label", htmlFor: id, title},
+      h("span", {className: "slds-checkbox_faux"}),
+      h("span", {className: "slds-form-element__label"}, label)));
 }

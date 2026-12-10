@@ -151,25 +151,13 @@
   color: #ba0517;
 }
 
-.wc-badge-session {
-  background: #e3f3ff;
-  color: #014486;
-}
 
-.wc-expand {
-  width: 1.5rem;
-  justify-content: center;
-  color: #0176d3;
-}
 
 .wc-wrap {
   white-space: normal;
   word-break: break-word;
 }
 
-.wc-formula-row td {
-  background: #fafaf9;
-}
 
 .wc-formula {
   margin: 0;
@@ -184,4 +172,64 @@
 .wc-table code mark {
   background: #ffeb3b;
   padding: 0;
+}
+
+.wc-excerpt {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: Consolas, Menlo, monospace;
+  font-size: .75rem;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.wc-excerpt mark {
+  background: #ffeb3b;
+  padding: 0;
+}
+
+.wc-compare {
+  padding: .5rem .75rem;
+  margin-top: .75rem;
+  border: 1px solid #e5e5e5;
+  border-radius: .25rem;
+  background: #fafaf9;
+}
+
+.wc-compare-body {
+  margin-top: .5rem;
+}
+
+.wc-links a {
+  margin-right: .5rem;
+  white-space: nowrap;
+}
+
+.wc-progress {
+  max-width: 24rem;
+  margin: .75rem auto 0;
+}
+
+.wc-badge-session {
+  background: #e3f3ff;
+  color: #014486;
+}
+
+.wc-expand {
+  width: 1.5rem;
+  justify-content: center;
+  color: #0176d3;
+}
+
+.wc-formula-row td {
+  background: #fafaf9;
+}
+
+.wc-type-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+  margin-bottom: .75rem;
 }

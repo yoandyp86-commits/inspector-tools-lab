@@ -1380,16 +1380,10 @@ class AllDataBoxTools extends React.PureComponent {
         title: "Check which profiles and permission sets grant access to a field",
       },
       {
-        ref: "whereIsCpBtn",
-        href: "where-is-cp.html?" + hostArg,
-        label: "Where is CP",
-        title: "See which profiles, permission sets, groups and users have a custom permission, and where it is used",
-      },
-      {
-        ref: "whereIsProfileBtn",
-        href: "where-is-profile.html?" + hostArg,
-        label: "Where is Profile",
-        title: "Find validation rules, code, flows, workflow, custom settings, custom metadata and labels that reference a profile by name or Id",
+        ref: "whereIsBtn",
+        href: "where-is.html?" + hostArg,
+        label: "Where is",
+        title: "Custom permission, profile or Apex class: who has access to it and where it is used or referenced",
       },
       {
         ref: "userAccessCompareBtn",
