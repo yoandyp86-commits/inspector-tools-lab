@@ -2,7 +2,7 @@
   "name": "Inspector Tools Lab",
   "description": "Inspecciona datos y metadatos de Salesforce: permission sets y permisos de campo. Basado en Salesforce Inspector Reloaded (MIT).",
   "version": "2.15",
-"version_name": "2.13",
+"version_name": "2.15",
   "icons": {
     "128": "icon128.png"
   },
